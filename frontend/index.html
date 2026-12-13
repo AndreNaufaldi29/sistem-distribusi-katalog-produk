@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Katalog Produk</title>
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, sans-serif; }
+    body { margin: 0; padding: 16px; background: #f4f6f8; color: #222; }
+    .container { max-width: 960px; margin: 0 auto; }
+    header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 20px; }
+    h1 { margin: 0; font-size: 1.5rem; }
+    .search-box { display: flex; gap: 8px; width: 100%; max-width: 320px; }
+    input { flex: 1; padding: 8px 12px; border: 1px solid #ccc; border-radius: 6px; font-size: 0.95rem; }
+    button { padding: 8px 14px; border: none; border-radius: 6px; background: #2563eb; color: #fff; cursor: pointer; font-size: 0.95rem; }
+    button:hover { background: #1d4ed8; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 16px; }
+    .card { background: #fff; padding: 16px; border-radius: 10px; box-shadow: 0 2px 6px rgba(0,0,0,0.08); display: flex; flex-direction: column; justify-content: space-between; }
+    .card h2 { margin: 0 0 8px; font-size: 1.1rem; }
+    .price { font-weight: bold; color: #16a34a; font-size: 1.05rem; margin: 4px 0; }
+    .stock { color: #555; font-size: 0.9rem; margin-bottom: 12px; }
+    .alert { padding: 14px; border-radius: 8px; margin-bottom: 16px; display: none; }
+    .alert-404 { background: #fef3c7; color: #92400e; border: 1px solid #f59e0b; }
+    .alert-error { background: #fee2e2; color: #991b1b; border: 1px solid #ef4444; }
+    .detail-box { background: #fff; padding: 18px; border-radius: 10px; border-left: 4px solid #2563eb; margin-bottom: 20px; display: none; box-shadow: 0 2px 6px rgba(0,0,0,0.08); }
+    @media (max-width: 600px) {
+      header { flex-direction: column; align-items: stretch; }
+      .search-box { max-width: 100%; }
+      .grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>Katalog Produk</h1>
+      <div class="search-box">
+        <input type="number" id="searchId" placeholder="Cari ID (mis. 1 atau 99)" />
+        <button onclick="cariById()">Cari</button>
+      </div>
+    </header>
+
+    <div id="alertBox" class="alert"></div>
+
+    <div id="detailBox" class="detail-box">
+      <h2 id="detailNama" style="margin-top:0;"></h2>
+      <p id="detailHarga" class="price"></p>
+      <p id="detailStok" class="stock"></p>
+      <button onclick="tutupDetail()" style="background:#64748b;">Tutup Detail</button>
+    </div>
+
+    <div id="productList" class="grid"></div>
+  </div>
+
+  <script>
+    const API_URL = 'http://localhost:3000/products';
+
+    function formatRupiah(angka) {
+      return 'Rp ' + angka.toLocaleString('id-ID');
+    }
+
+    function showAlert(pesan, tipe) {
+      const box = document.getElementById('alertBox');
+      box.textContent = pesan;
+      box.className = tipe === '404' ? 'alert alert-404' : 'alert alert-error';
+      box.style.display = 'block';
+    }
+
+    function hideAlert() {
+      document.getElementById('alertBox').style.display = 'none';
+    }
+
+    function tutupDetail() {
+      document.getElementById('detailBox').style.display = 'none';
+    }
+
+    async function loadProducts() {
+      hideAlert();
+      const listEl = document.getElementById('productList');
+      listEl.innerHTML = '<p>Memuat data...</p>';
+
+      try {
+        const res = await fetch(API_URL);
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const products = await res.json();
+
+        listEl.innerHTML = products.map(p => `
+          <div class="card">
+            <div>
+              <h2>${p.nama}</h2>
+              <p class="price">${formatRupiah(p.harga)}</p>
+              <p class="stock">Stok tersedia: <strong>${p.stok}</strong></p>
+            </div>
+            <button onclick="loadDetail(${p.id})">Lihat Detail</button>
+          </div>
+        `).join('');
+      } catch (err) {
+        listEl.innerHTML = '';
+        showAlert('Gangguan koneksi: Tidak dapat menghubungi server backend API. Pastikan server sedang berjalan.', 'error');
+      }
+    }
+
+    async function loadDetail(id) {
+      hideAlert();
+      tutupDetail();
+
+      try {
+        const res = await fetch(`${API_URL}/${id}`);
+        if (res.status === 404) {
+          const data = await res.json();
+          showAlert(`404 Not Found: ${data.message}`, '404');
+          return;
+        }
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+
+        const p = await res.json();
+        document.getElementById('detailNama').textContent = `[ID #${p.id}] ${p.nama}`;
+        document.getElementById('detailHarga').textContent = formatRupiah(p.harga);
+        document.getElementById('detailStok').textContent = `Stok tersisa: ${p.stok} unit`;
+        document.getElementById('detailBox').style.display = 'block';
+      } catch (err) {
+        showAlert('Gangguan koneksi: Backend API tidak dapat dihubungi saat mengambil detail produk.', 'error');
+      }
+    }
+
+    function cariById() {
+      const id = document.getElementById('searchId').value.trim();
+      if (!id) return;
+      loadDetail(id);
+    }
+
+    loadProducts();
+  </script>
+</body>
+</html>
